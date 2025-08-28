@@ -1,12 +1,13 @@
 package com.training.menuapp
 
-import android.R.attr.onClick
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,7 @@ fun MenuList() {
     var list by remember { mutableStateOf(listOf<MenuItems>()) }
     var showDialog by remember { mutableStateOf(false) }
     var selectedItem by remember { mutableStateOf<MenuItems?>(null) }
+    var editingItem by remember { mutableStateOf<MenuItems?>(null) }
 
     Scaffold(
         floatingActionButton = {
@@ -80,15 +82,18 @@ fun MenuList() {
             if(showDialog){
                 CustomDialog(
                     onDismiss = { showDialog = false },
-                    onConfirm = {
+                    onConfirm = { newItem ->
+                        list = list + newItem
                         showDialog = false
-                    })
+                    }
+                )
             }
 
         }
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier
+                .padding(innerPadding)
                 .fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -97,18 +102,23 @@ fun MenuList() {
                 ItemView(
                     item,
                     onClick = {
+                        editingItem = item
+                    },
+                    onLongClick = {
                         selectedItem = item
                     }
                 )
             }
         }
-        if (showDialog) {
+        if (editingItem != null) {
             CustomDialog(
-                onDismiss = { showDialog = false },
-                onConfirm = {
-                    newItem ->
-                    list = list + newItem
-                    showDialog = false
+                onDismiss = { editingItem = null },
+                existingItem = editingItem,
+                onConfirm = { updatedItem ->
+                    list = list.map {
+                        if (it == editingItem) updatedItem else it
+                    }
+                    editingItem = null
                 }
             )
         }
@@ -135,13 +145,19 @@ fun MenuList() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ItemView(item: MenuItems, onClick: () -> Unit) {
+fun ItemView(
+    item: MenuItems,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clickable { onClick() },
+            .combinedClickable(
+                onClick = { onClick() },
+                onLongClick = { onLongClick() }),
         shape = RoundedCornerShape(16.dp),
         elevation = CardDefaults.cardElevation(8.dp)
     ) {
@@ -188,17 +204,21 @@ fun ItemView(item: MenuItems, onClick: () -> Unit) {
 
 
 @Composable
-fun CustomDialog(onDismiss: () -> Unit, onConfirm: (MenuItems) -> Unit) {
-    var name by remember { mutableStateOf("") }
+fun CustomDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (MenuItems) -> Unit,
+    existingItem: MenuItems? = null)
+{
+    var name by remember { mutableStateOf(existingItem?.name ?: "") }
     var nameError by remember { mutableStateOf<String?>(null) }
-    var description by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf(existingItem?.description ?: "") }
     var descriptionError by remember { mutableStateOf<String?>(null) }
-    var price by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf(existingItem?.price?.toString() ?: "") }
     var priceError by remember { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
 
-    var imageUri by remember { mutableStateOf<Uri?>(null) }
+    var imageUri by remember { mutableStateOf<Uri?>(existingItem?.image?.let { Uri.parse(it) }) }
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
@@ -223,7 +243,8 @@ fun CustomDialog(onDismiss: () -> Unit, onConfirm: (MenuItems) -> Unit) {
         Card(
             shape = MaterialTheme.shapes.large,
             elevation = CardDefaults.cardElevation(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
                 .padding(16.dp)
         ) {
             Column(
@@ -232,7 +253,10 @@ fun CustomDialog(onDismiss: () -> Unit, onConfirm: (MenuItems) -> Unit) {
                     .padding(30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Add New Shopping Item", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (existingItem == null) "Add New Item" else "Update Item",
+                    style = MaterialTheme.typography.titleLarge
+                )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Box(
@@ -334,6 +358,7 @@ fun CustomDialog(onDismiss: () -> Unit, onConfirm: (MenuItems) -> Unit) {
                 ) {
                     TextButton(onClick = onDismiss) { Text("Cancel") }
                     Spacer(modifier = Modifier.width(8.dp))
+
                     Button(onClick = {
                         if (name.isBlank()) {
                             nameError = "Name cannot be empty"
@@ -350,7 +375,7 @@ fun CustomDialog(onDismiss: () -> Unit, onConfirm: (MenuItems) -> Unit) {
                             )
                             onConfirm(newItem)
                         }
-                    }) { Text("Add") }
+                    }) { Text(if (existingItem == null) "Add" else "Update") }
                 }
             }
         }
@@ -372,7 +397,8 @@ fun ItemViewPreview() {
         "",
         0,
         ""),
-        onClick = {})
+        onClick = {},
+        onLongClick = {})
 }
 
 @Preview(showBackground = true)
